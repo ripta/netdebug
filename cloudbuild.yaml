@@ -1,5 +1,7 @@
-images:
-  - gcr.io/$PROJECT_ID/$REPO_NAME:commit-$SHORT_SHA
+# GCB image build for netdebug. Triggers netdebug-pr and netdebug-main, us-central1.
+#
+# Only a main build pushes commit-$SHORT_SHA. A PR build has no push access, so it builds the image to
+# check it and then discards it. Do not add a top-level `images` list: it would push on every build.
 
 steps:
   - id: Build
@@ -11,6 +13,22 @@ steps:
       - .
   - id: Push
     name: gcr.io/cloud-builders/docker
+    entrypoint: bash
     args:
-      - push
-      - gcr.io/$PROJECT_ID/$REPO_NAME:commit-$SHORT_SHA
+      - -c
+      - |
+        set -e
+
+        # BRANCH_NAME is the head branch on a PR build, and a fork's head can be named main. Do not
+        # declare a default for _PR_NUMBER: it would override the value the PR trigger provides.
+        if [[ "$BRANCH_NAME" != "main" || -n "$_PR_NUMBER" ]]; then
+          echo "Not a main build; the image is not pushed"
+          exit 0
+        fi
+
+        docker push "gcr.io/$PROJECT_ID/$REPO_NAME:commit-$SHORT_SHA"
+
+timeout: 600s
+
+options:
+  logging: CLOUD_LOGGING_ONLY
